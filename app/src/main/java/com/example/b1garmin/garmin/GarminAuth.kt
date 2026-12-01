@@ -565,14 +565,16 @@ class GarminAuth(private val context: Context, val region: Region = Region.GLOBA
         }
     }
 
-    /** 下载头像图片（CDN 地址通常不需要鉴权）。 */
+    /** 下载头像图片（CDN 地址通常不需要鉴权）。单次 15s 超时，失败由本地缓存兜底。 */
     suspend fun fetchImage(url: String): Result<ByteArray> = withContext(Dispatchers.IO) {
         try {
             val req = Request.Builder()
                 .url(url)
                 .header("User-Agent", NATIVE_UA)
                 .get().build()
-            client.newCall(req).execute().use { resp ->
+            val call = client.newCall(req)
+            call.timeout().timeout(15, TimeUnit.SECONDS)  // 默认 40s 太久；头像连不上就该快速失败走缓存
+            call.execute().use { resp ->
                 if (!resp.isSuccessful) {
                     Result.failure(Exception("下载头像失败 HTTP ${resp.code}"))
                 } else {

@@ -282,37 +282,39 @@ private fun WeighHero(
                 dot = true,
             )
         }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 2.dp),
-            verticalAlignment = Alignment.Bottom,
+        // 体重数字：整卡居中、放大、主题蓝，一眼看到重点
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        if (liveKg > 0) "%.2f".format(liveKg) else "--.--",
-                        style = MaterialTheme.typography.displayLarge,
-                        color = GColor.Text,
-                    )
-                    Text(
-                        "kg",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = GColor.Muted,
-                        modifier = Modifier.padding(start = 5.dp, bottom = 7.dp),
-                    )
-                }
-                if (liveLocked) {
-                    GTag("已锁定", fg = GColor.Green, bg = GColor.GreenSoft, dot = true)
-                }
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    if (liveKg > 0) "%.2f".format(liveKg) else "--.--",
+                    fontSize = 58.sp,
+                    lineHeight = 62.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-2).sp,
+                    color = if (liveKg > 0) GColor.Blue else GColor.Muted,
+                )
+                Text(
+                    "kg",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = GColor.Muted,
+                    modifier = Modifier.padding(start = 6.dp, bottom = 10.dp),
+                )
             }
-            // 同步环去掉（点了没反应，同步状态在下方 SyncBar/结果卡里看）
+            if (liveLocked) {
+                Spacer(Modifier.height(8.dp))
+                GTag("已锁定", fg = GColor.Green, bg = GColor.GreenSoft, dot = true)
+            }
+            Text(
+                livePhase,
+                style = MaterialTheme.typography.bodySmall,
+                color = GColor.Muted,
+                modifier = Modifier.padding(top = 8.dp),
+            )
         }
-        Text(
-            livePhase,
-            style = MaterialTheme.typography.bodySmall,
-            color = GColor.Muted,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
         // 单一按钮：监听中点「暂停称重」，暂停中点「继续称重」——始终可点，一步切换
         GPrimaryButton(
             text = if (autoListen) "暂停称重" else "继续称重",

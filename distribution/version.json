@@ -1,10 +1,10 @@
 {
-  "versionCode": 58,
-  "versionName": "0.23.2",
-  "url": "https://gitee.com/maidouheige/b1-garmin-android/releases/download/v0.23.2/B1-Garmin-Sync-v0.23.2.apk",
-  "notes": "修复同步历史显示未知型号、未知秤的问题；秤名改为按品牌显示（阿福/荣耀/小米体脂秤）",
-  "size": 10606978,
-  "giteeUrl": "https://gitee.com/maidouheige/b1-garmin-android/releases/download/v0.23.2/B1-Garmin-Sync-v0.23.2.apk",
-  "githubUrl": "https://github.com/maidouheige/b1-garmin-android/releases/download/v0.23.2/B1-Garmin-Sync-v0.23.2.apk",
-  "rawUrl": "https://gitee.com/maidouheige/b1-garmin-android/raw/master/distribution/B1-Garmin-Sync-v0.23.2.apk"
+  "versionCode": 59,
+  "versionName": "0.23.3",
+  "url": "https://gitee.com/maidouheige/b1-garmin-android/releases/download/v0.23.3/B1-Garmin-Sync-v0.23.3.apk",
+  "notes": "修复头像获取不到（本地缓存+后台比对刷新，国内连不上 S3 也能秒显）；首页体重数字居中放大美化",
+  "size": 10606982,
+  "giteeUrl": "https://gitee.com/maidouheige/b1-garmin-android/releases/download/v0.23.3/B1-Garmin-Sync-v0.23.3.apk",
+  "githubUrl": "https://github.com/maidouheige/b1-garmin-android/releases/download/v0.23.3/B1-Garmin-Sync-v0.23.3.apk",
+  "rawUrl": "https://gitee.com/maidouheige/b1-garmin-android/raw/master/distribution/B1-Garmin-Sync-v0.23.3.apk"
 }

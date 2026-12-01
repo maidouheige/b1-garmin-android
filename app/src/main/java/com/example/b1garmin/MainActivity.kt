@@ -167,6 +167,8 @@ class MainActivity : ComponentActivity() {
     /** Garmin 账号显示名（头像旁的文字） */
     private var garminName by mutableStateOf("")
     private var profileJob: kotlinx.coroutines.Job? = null
+    /** 头像/昵称本地缓存：打开先显上次的，后台比对不一致再重新下载（国内连不上 s3 也能秒开） */
+    private val avatarCache by lazy { AvatarCache(this) }
     /** 进校准页前是否开着监听，返回时据此恢复 */
     private var resumeListenAfterCalib = false
     /** 进绑定页前是否开着监听，返回时据此恢复 */
@@ -714,29 +716,67 @@ class MainActivity : ComponentActivity() {
         auth = GarminAuth(this, region)
         auth.setLogSink { log(it) }
         loggedInState.value = auth.load() != null
+        // 缓存是跨区域共享的（同一台手机），切区不删，但没登录就清掉旧值
+        if (!loggedInState.value) {
+            garminAvatar = null
+            garminName = ""
+        }
         log("已切换到佳明${region.label}（${region.domain}），${if (loggedInState.value) "读取到已有登录" else "尚未登录"}")
     }
 
-    /** 拉 Garmin 账号资料（头像 + 显示名）。失败只记日志，不影响称重。 */
+    /**
+     * 拉 Garmin 账号资料（头像 + 显示名）。失败只记日志，不影响称重。
+     *
+     * 打开 App 时先读本地缓存立即显示上次的头像/名字（国内连不上 s3 也能秒开）；
+     * 后台去服务器比对，头像地址或名字变了才重新下载，成功后刷新缓存。
+     */
     private fun loadGarminProfile(force: Boolean = false) {
         if (auth.load() == null) {
             garminAvatar = null
             garminName = ""
+            avatarCache.clear()
             return
+        }
+        // ① 先显示本地缓存（上次成功下载的头像 + 名字），界面立刻有内容
+        avatarCache.read()?.let { entry ->
+            garminAvatar = entry.bitmap.asImageBitmap()
+            if (entry.name.isNotBlank()) garminName = entry.name
         }
         if (!force && profileJob?.isActive == true) return
         profileJob?.cancel()
         profileJob = lifecycleScope.launch {
             val p = auth.fetchSocialProfile().getOrElse {
-                log("读取 Garmin 账号资料失败（不影响称重）：${it.message}")
+                log("读取 Garmin 账号资料失败（不影响称重，仍显示本地缓存）：${it.message}")
                 return@launch
             }
-            if (p.displayName.isNotBlank()) garminName = p.displayName
-            val url = p.imageUrl ?: return@launch
+            // ② 名字变了就更新
+            if (p.displayName.isNotBlank() && p.displayName != garminName) {
+                garminName = p.displayName
+            }
+            val url = p.imageUrl ?: run {
+                // 服务器说没头像了，清掉缓存的旧头像，界面回退成首字母
+                avatarCache.clear()
+                garminAvatar = null
+                return@launch
+            }
+            // ③ 头像 URL 没变且本地已有图 → 不重复下载（s3 在国内经常连不上，少一次请求少一次失败）
+            val cached = avatarCache.read()
+            if (cached != null && cached.url == url) {
+                avatarCache.save(cached.bitmap, url, garminName)  // 名字可能更新了，顺带刷缓存
+                log("头像与缓存一致，无需重新下载")
+                return@launch
+            }
+            // ④ URL 变了或本地没图 → 下载并写缓存
             auth.fetchImage(url).onSuccess { bytes ->
                 val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                if (bmp != null) garminAvatar = bmp.asImageBitmap()
-            }.onFailure { log("头像下载失败：${it.message}") }
+                if (bmp != null) {
+                    garminAvatar = bmp.asImageBitmap()
+                    avatarCache.save(bmp, url, garminName)
+                    log("✓ 头像已更新（并缓存到本地）")
+                }
+            }.onFailure {
+                log("头像下载失败（仍显示本地缓存）：${it.message}")
+            }
         }
     }
 
@@ -763,6 +803,14 @@ class MainActivity : ComponentActivity() {
         scale = ScaleReader(this)
         auth.setLogSink { log(it) }
         loggedInState.value = auth.load() != null
+        // 先秒显本地缓存的头像/昵称（国内连不上 s3 时也能立刻有头像），
+        // 启动后的静默续期流程里 loadGarminProfile() 再后台比对刷新
+        if (loggedInState.value) {
+            avatarCache.read()?.let { entry ->
+                garminAvatar = entry.bitmap.asImageBitmap()
+                if (entry.name.isNotBlank()) garminName = entry.name
+            }
+        }
         // 资料要等 Context attach 之后才能读（见 profileState 的注释）。
         // 再包一层 try：万一数据文件坏了，也只是用默认值，不至于开不了 App。
         profileState.value = try {
@@ -3099,6 +3147,7 @@ class MainActivity : ComponentActivity() {
                             loggedInState.value = false
                             garminAvatar = null
                             garminName = ""
+                            avatarCache.clear()
                             summary = ""
                             email = ""; password = ""
                             log("已退出 Garmin 登录")
