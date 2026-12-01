@@ -9,6 +9,9 @@ import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import java.net.InetAddress
+import java.net.UnknownHostException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
@@ -105,6 +108,19 @@ class GarminAuth(private val context: Context, val region: Region = Region.GLOBA
         .followRedirects(true)
         .build()
 
+    /**
+     * 头像下载专用 client：DNS 先走系统解析，一旦解析出 0.0.0.0 / 失败（运营商污染了
+     * 海外 S3 域名，这正是你手机 `Failed to connect to s3.amazonaws.com/0.0.0.0:443` 的根因），
+     * 就自动改用国内可达的 DoH（阿里 → 腾讯）拿到真实 IP 再连。其它域名解析正常，
+     * 行为与原 client 完全一致，不会误伤 Garmin 请求。
+     */
+    private val imageClient = OkHttpClient.Builder()
+        .connectTimeout(25, TimeUnit.SECONDS)
+        .readTimeout(40, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .dns(FallbackDoHDns())
+        .build()
+
     /** 内存 cookie 存储（SSO 会话必需）。 */
     private class MemCookieJar : CookieJar {
         private val store = mutableMapOf<String, MutableList<Cookie>>()
@@ -119,6 +135,96 @@ class GarminAuth(private val context: Context, val region: Region = Region.GLOBA
         }
         override fun loadForRequest(url: HttpUrl): List<Cookie> = synchronized(store) {
             store[url.host]?.filter { it.matches(url) } ?: emptyList()
+        }
+    }
+
+    /**
+     * DNS 兜底（仅用于头像下载）。
+     *
+     * 病因：运营商 DNS 会把海外 S3 域名（s3.amazonaws.com）污染成 0.0.0.0，
+     * 手机 `getprop` 里就表现为 `Failed to connect to s3.amazonaws.com/0.0.0.0:443`——
+     * TCP 根本没发起。Garmin 域名没被污染，所以 socialProfile 能成、只有头像下不下来。
+     *
+     * 策略：系统 DNS 解析出 0.0.0.0 / 解析失败时，改用国内可达的 DoH（阿里 → 腾讯）
+     * 拿到真实 IP 再连。其它域名解析正常，行为与原 client 完全一致，不会误伤 Garmin。
+     * 解析结果缓存到内存（CDN IP 稳定），避免每次连接都重复查 DoH。
+     */
+    private class FallbackDoHDns : okhttp3.Dns {
+        private val cache = ConcurrentHashMap<String, List<InetAddress>>()
+
+        /** 独立 client 发 DoH 请求（与主/头像 client 不同线程池，避免嵌套死锁）。 */
+        private val dohClient: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .connectTimeout(6, TimeUnit.SECONDS)
+                .readTimeout(8, TimeUnit.SECONDS)
+                .build()
+        }
+
+        override fun lookup(host: String): List<InetAddress> {
+            // ① 系统 DNS
+            val sys = try {
+                val arr = InetAddress.getAllByName(host)
+                if (arr.isNotEmpty()) arr.toList() else emptyList()
+            } catch (_: UnknownHostException) {
+                emptyList()
+            }
+            // 全 0.0.0.0 / 全 0:0 视为被污染，不可用
+            val usable = sys.filter { ip ->
+                val a = ip.hostAddress ?: ""
+                a != "0.0.0.0" && a != "0:0:0:0:0:0:0:0"
+            }
+            if (usable.isNotEmpty()) return usable
+
+            // ② 系统解析失败/被污染 → 查国内 DoH
+            Log.w(TAG, "头像 DNS：系统解析 $host 结果不可用（${sys.size} 个，全被污染/失败），改走 DoH 兜底")
+            val viaDoh = resolveViaDoH(host)
+            if (viaDoh.isNotEmpty()) {
+                Log.d(TAG, "头像 DNS：DoH 兜底成功，$host → ${viaDoh.size} 个 IP")
+                return viaDoh
+            }
+
+            // ③ DoH 也失败 → 回退系统结果（哪怕空），交给上层记失败日志
+            Log.e(TAG, "头像 DNS：DoH 兜底也失败，$host 仍不可解析，本次头像下载会失败（走本地缓存）")
+            return sys
+        }
+
+        private fun resolveViaDoH(host: String): List<InetAddress> {
+            cache[host]?.let { return it }
+            val enc = java.net.URLEncoder.encode(host, "UTF-8")
+            val providers = listOf(
+                "https://dns.alidns.com/resolve?name=$enc&type=A",
+                "https://doh.pub/dns-query?name=$enc&type=A",
+            )
+            for (url in providers) {
+                try {
+                    val req = Request.Builder()
+                        .url(url)
+                        .header("accept", "application/dns-json")
+                        .get()
+                        .build()
+                    dohClient.newCall(req).execute().use { resp ->
+                        val json = JSONObject(resp.body?.string().orEmpty())
+                        val answers = json.getJSONArray("Answer")
+                        val ips = ArrayList<InetAddress>()
+                        for (i in 0 until answers.length()) {
+                            val a = answers.getJSONObject(i)
+                            if (a.optInt("type", 0) == 1) {          // type=1 → A 记录
+                                val ip = a.optString("data")
+                                if (ip.isNotEmpty() && ip != "0.0.0.0") {
+                                    ips += InetAddress.getByName(ip)
+                                }
+                            }
+                        }
+                        if (ips.isNotEmpty()) {
+                            cache[host] = ips
+                            return ips
+                        }
+                    }
+                } catch (_: Exception) {
+                    // 换下一个 DoH
+                }
+            }
+            return emptyList()
         }
     }
 
@@ -572,7 +678,7 @@ class GarminAuth(private val context: Context, val region: Region = Region.GLOBA
                 .url(url)
                 .header("User-Agent", NATIVE_UA)
                 .get().build()
-            val call = client.newCall(req)
+            val call = imageClient.newCall(req)  // 用带 DoH 兜底 DNS 的 client，绕开运营商污染 S3 域名
             call.timeout().timeout(15, TimeUnit.SECONDS)  // 默认 40s 太久；头像连不上就该快速失败走缓存
             call.execute().use { resp ->
                 if (!resp.isSuccessful) {

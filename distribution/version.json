@@ -1,10 +1,10 @@
 {
-  "versionCode": 59,
-  "versionName": "0.23.3",
-  "url": "https://gitee.com/maidouheige/b1-garmin-android/releases/download/v0.23.3/B1-Garmin-Sync-v0.23.3.apk",
-  "notes": "修复头像获取不到（本地缓存+后台比对刷新，国内连不上 S3 也能秒显）；首页体重数字居中放大美化",
-  "size": 10606982,
-  "giteeUrl": "https://gitee.com/maidouheige/b1-garmin-android/releases/download/v0.23.3/B1-Garmin-Sync-v0.23.3.apk",
-  "githubUrl": "https://github.com/maidouheige/b1-garmin-android/releases/download/v0.23.3/B1-Garmin-Sync-v0.23.3.apk",
-  "rawUrl": "https://gitee.com/maidouheige/b1-garmin-android/raw/master/distribution/B1-Garmin-Sync-v0.23.3.apk"
+  "versionCode": 60,
+  "versionName": "0.23.4",
+  "url": "https://gitee.com/maidouheige/b1-garmin-android/releases/download/v0.23.4/B1-Garmin-Sync-v0.23.4.apk",
+  "notes": "修复国内获取不到头像根因：运营商 DNS 污染 s3.amazonaws.com 成 0.0.0.0，头像下载自动改走国内 DoH（阿里/腾讯）拿真实 IP 再连，并保留本地缓存兜底",
+  "size": 10611074,
+  "giteeUrl": "https://gitee.com/maidouheige/b1-garmin-android/releases/download/v0.23.4/B1-Garmin-Sync-v0.23.4.apk",
+  "githubUrl": "https://github.com/maidouheige/b1-garmin-android/releases/download/v0.23.4/B1-Garmin-Sync-v0.23.4.apk",
+  "rawUrl": "https://gitee.com/maidouheige/b1-garmin-android/raw/master/distribution/B1-Garmin-Sync-v0.23.4.apk"
 }
