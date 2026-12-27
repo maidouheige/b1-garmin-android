@@ -12,8 +12,8 @@ android {
         applicationId = "com.example.b1garmin"
         minSdk = 26
         targetSdk = 34
-        versionCode = 60
-        versionName = "0.23.4"
+        versionCode = 61
+        versionName = "0.23.5"
     }
 
     buildTypes {

@@ -20,10 +20,18 @@ object XiaomiProtocol : ScaleProtocol {
 
     const val PREF_BINDKEY_PREFIX = "xiaomi_bindkey_"
 
-    /** 按 MAC 取该秤的 bindkey（绑定页保存） */
-    fun bindkeyOf(ctx: Context, address: String): String? =
-        ctx.getSharedPreferences("b1_scale", Context.MODE_PRIVATE)
-            .getString(PREF_BINDKEY_PREFIX + address.uppercase(), null)?.takeIf { it.length >= 32 }
+    /**
+     * 按 MAC 取该秤的 bindkey（绑定页保存）。
+     * 兜底：旧版本（≤v0.23.4）误把 key 存进了 b1_prefs 文件（与写入端 prefs 同名），
+     * b1_scale 里没有时回退到 b1_prefs 找一次，让老用户不重绑也能直接用。
+     */
+    fun bindkeyOf(ctx: Context, address: String): String? {
+        val key = PREF_BINDKEY_PREFIX + address.uppercase()
+        val v = ctx.getSharedPreferences("b1_scale", Context.MODE_PRIVATE)
+            .getString(key, null)
+            ?: ctx.getSharedPreferences("b1_prefs", Context.MODE_PRIVATE).getString(key, null)
+        return v?.takeIf { it.length >= 32 }
+    }
 
     override suspend fun measure(
         context: Context,

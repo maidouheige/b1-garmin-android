@@ -2389,9 +2389,12 @@ class MainActivity : ComponentActivity() {
                                     else -> {
                                         val label = ScaleCatalog.byId(xiaomiModel)?.displayName ?: "小米体脂秤"
                                         scale.bind(ScaleReader.Device(mac.uppercase(), label), xiaomiModel)
-                                        prefs.edit().putString(
-                                            com.example.b1garmin.scale.xiaomi.XiaomiProtocol.PREF_BINDKEY_PREFIX + mac.uppercase(),
-                                            key.lowercase()).apply()
+                                        // 必须写 b1_scale（与称重时读取端 XiaomiProtocol.bindkeyOf 一致）；
+                                        // 旧版误写到 prefs（b1_prefs），读不到，导致"填了 key 却报没填"
+                                        val k = com.example.b1garmin.scale.xiaomi.XiaomiProtocol.PREF_BINDKEY_PREFIX + mac.uppercase()
+                                        getSharedPreferences("b1_scale", MODE_PRIVATE)
+                                            .edit().putString(k, key.lowercase()).apply()
+                                        prefs.edit().remove(k).apply()  // 清掉旧版误存的副本，避免两处漂移
                                         boundTick++
                                         log("✓ 已绑定 $label（$mac）。站上秤即可，需光脚踩满电极才有阻抗")
                                     }
