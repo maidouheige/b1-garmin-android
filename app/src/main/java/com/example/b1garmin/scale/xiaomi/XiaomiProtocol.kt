@@ -55,9 +55,14 @@ object XiaomiProtocol : ScaleProtocol {
         var lowImp: Double? = null   // 50kHz，随体重帧
         var highImp: Double? = null  // 250kHz，独立帧
         var gotWeightFrame = false
+        var weightFrameAtMs = 0L     // 体重帧到达时刻（S800/穿袜场景没有阻抗帧，用宽限时间收口）
 
-        // 收齐条件：体重帧到了，且要么高频阻抗帧到了（赤足完整），要么短暂等待后确认只有体重（穿袜/S800）
-        fun ready(): Boolean = gotWeightFrame && highImp != null
+        // 收齐条件：① 高频阻抗帧到了（赤足完整）；或 ② 体重帧到手后 3 秒内没等到阻抗帧
+        // （S800 广播只有体重、穿袜只发一帧，这两种情况不能傻等满 40 秒）
+        fun ready(): Boolean =
+            highImp != null ||
+            (gotWeightFrame && weightFrameAtMs > 0 &&
+                    System.currentTimeMillis() - weightFrameAtMs > 3000L)
 
         try {
             // 监听 40 秒；watchMiBeacon 内部在 ready() 满足后会提前结束
@@ -70,6 +75,7 @@ object XiaomiProtocol : ScaleProtocol {
                     p.weightKg?.let {
                         weight = it
                         gotWeightFrame = true
+                        if (weightFrameAtMs == 0L) weightFrameAtMs = System.currentTimeMillis()
                         onLive(it, true)
                     }
                     p.heartRateBpm?.let { heartRate = it }

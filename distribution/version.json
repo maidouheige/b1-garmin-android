@@ -1,10 +1,10 @@
 {
-  "versionCode": 61,
-  "versionName": "0.23.5",
-  "url": "https://gitee.com/maidouheige/b1-garmin-android/releases/download/v0.23.5/B1-Garmin-Sync-v0.23.5.apk",
-  "notes": "修复小米秤填了 BLE KEY 仍提示没填：bindkey 读写文件不匹配（旧版写入 b1_prefs、称重从 b1_scale 读），现已统一为 b1_scale，并兜底读取旧位置——升级后无需重新绑定，原填的 KEY 直接生效",
+  "versionCode": 62,
+  "versionName": "0.23.6",
+  "url": "https://gitee.com/maidouheige/b1-garmin-android/releases/download/v0.23.6/B1-Garmin-Sync-v0.23.6.apk",
+  "notes": "修复小米 S800（MS116）读不到体重：广播帧含 MAC 为 30 字节，旧版按 24 字节写死直接丢帧；现按帧控制位动态定位密文，S800 体重按第 7 字节 u16÷100 解析（openScale 真机验证布局），体重到手 3 秒自动收口不再傻等 40 秒",
   "size": 10611078,
-  "giteeUrl": "https://gitee.com/maidouheige/b1-garmin-android/releases/download/v0.23.5/B1-Garmin-Sync-v0.23.5.apk",
-  "githubUrl": "https://github.com/maidouheige/b1-garmin-android/releases/download/v0.23.5/B1-Garmin-Sync-v0.23.5.apk",
-  "rawUrl": "https://gitee.com/maidouheige/b1-garmin-android/raw/master/distribution/B1-Garmin-Sync-v0.23.5.apk"
+  "giteeUrl": "https://gitee.com/maidouheige/b1-garmin-android/releases/download/v0.23.6/B1-Garmin-Sync-v0.23.6.apk",
+  "githubUrl": "https://github.com/maidouheige/b1-garmin-android/releases/download/v0.23.6/B1-Garmin-Sync-v0.23.6.apk",
+  "rawUrl": "https://gitee.com/maidouheige/b1-garmin-android/raw/master/distribution/B1-Garmin-Sync-v0.23.6.apk"
 }

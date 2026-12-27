@@ -38,6 +38,35 @@ class XiaomiBeaconTest {
         return f
     }
 
+    /**
+     * S800（ms116）30 字节帧：FC 0x5958（加密 + 含 MAC），product 0x51E2，
+     * 布局 FC(2) PID(2) cnt(1) MAC(6) cipher(12) extCnt(3) MIC(4)。
+     * 帧内 MAC 为帧序（MAC 字符串 11:22:33:44:55:66 的低位在前 = 66 55 44 33 22 11）。
+     */
+    private fun makeS800Frame(frameCount: Int): ByteArray {
+        val f = ByteArray(30)
+        f[0] = 0x58; f[1] = 0x59
+        f[2] = 0xE2.toByte(); f[3] = 0x51 // product 0x51E2
+        f[4] = frameCount.toByte()
+        // 帧内 MAC（帧序，低位在前）
+        f[5] = 0x66; f[6] = 0x55; f[7] = 0x44; f[8] = 0x33; f[9] = 0x22; f[10] = 0x11
+        // cipher(12) 占位；extCnt(3)；MIC(4) 占位 —— parsePlaintext 只读 PID/计数
+        f[23] = 1; f[24] = 2; f[25] = 3
+        return f
+    }
+
+    /** S800 明文 object：体重在 value 第 7 字节（u16 LE ÷100），openScale 真机布局 */
+    private fun makeS800Plain(weightKg: Double, frameCount: Int = 0): ByteArray {
+        val raw = (weightKg * 100).toInt()
+        val p = ByteArray(12)
+        p[0] = 0x16; p[1] = 0x4E // object 0x4E16
+        p[2] = 9                // size
+        p[3] = 1                // profileId
+        p[10] = (raw and 0xFF).toByte()          // data[7]
+        p[11] = ((raw shr 8) and 0xFF).toByte()  // data[8]
+        return p
+    }
+
     @Test
     fun s400DecodesWeightHeartRateAndImpedance() {
         // weight 72.3kg -> 723; heart rate 82 -> 32; impedance 558.0Ω -> 5580
@@ -91,6 +120,28 @@ class XiaomiBeaconTest {
         assertEquals(65.4, parsed!!.weightKg!!, 0.01)
         assertNull(parsed.heartRateBpm)
         assertNull(parsed.impedanceOhm)
+    }
+
+    @Test
+    fun s800DecodesWeightFromByte7Of30ByteFrame() {
+        // S800（ms116）：30 字节含 MAC 帧，产品 0x51E2，体重在 object value 第 7 字节
+        val plain = makeS800Plain(72.45)
+        val parsed = XiaomiBeacon.parsePlaintext(plain, makeS800Frame(7))
+        assertNotNull(parsed)
+        assertEquals(72.45, parsed!!.weightKg!!, 0.01)
+        assertNull(parsed.impedanceOhm)   // S800 广播不带阻抗
+        assertEquals(7, parsed.frameCount)
+    }
+
+    @Test
+    fun s800RejectsOutOfRangeWeight() {
+        // 若误用 S200 布局（体重落在 1..4 字节）解 S800，第 7 字节会是 0 → 超出 10–250kg → 判没读到
+        val plain = ByteArray(12)
+        plain[0] = 0x16; plain[1] = 0x4E; plain[2] = 9; plain[3] = 1  // object 0x4E16
+        // data[7]=0 data[8]=0 → u16=0 → 不在 1000..25000
+        val parsed = XiaomiBeacon.parsePlaintext(plain, makeS800Frame(1))
+        assertNotNull(parsed)
+        assertNull(parsed!!.weightKg)
     }
 
     @Test
